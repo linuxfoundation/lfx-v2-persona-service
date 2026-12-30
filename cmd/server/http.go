@@ -65,7 +65,7 @@ func handleHTTPServer(ctx context.Context, host string, personaEndpoints *person
 
 		go func() {
 			<-ctx.Done()
-			slog.InfoContext(ctx, "shutting down HTTP server", "host", host)
+			slog.InfoContext(ctx, "shutting down HTTP server", "bind_host", host)
 
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
@@ -75,7 +75,7 @@ func handleHTTPServer(ctx context.Context, host string, personaEndpoints *person
 			}
 		}()
 
-		slog.InfoContext(ctx, "HTTP server listening", "host", host)
+		slog.InfoContext(ctx, "HTTP server listening", "bind_host", host)
 		if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 			errc <- err
 		}
