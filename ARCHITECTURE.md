@@ -125,8 +125,14 @@ One entry per unique `project_uid`. A project that matches via multiple sources 
 | Field | Type | Notes |
 |-------|------|-------|
 | `project_uid` | string | UUID of the project. |
-| `project_slug` | string | Slug — for UI routing. |
+| `project_slug` | string | Slug — for UI routing. `""` when the user cannot read the project (see [Project slug visibility](#project-slug-visibility)). |
 | `detections` | object[] | One entry per source that matched. Never empty. |
+
+#### Project slug visibility
+
+Before replying, the service asks fga-sync (`lfx.access_check.request`) in one batch whether the request's user has `viewer` on each returned project, the same relation that decides who can read the project. An empty `username` is checked as the anonymous user, which matches public projects only.
+
+Where the answer is no, `project_slug` is `""`; `project_uid` and `detections` are unchanged. If the check fails or does not answer within 800ms, every `project_slug` is `""` and the response still succeeds.
 
 #### `detections[]`
 

@@ -24,6 +24,7 @@ type personaHandler struct {
 	cdpCache       *cdp.Cache
 	queryClient    *query.Client
 	natsClient     *natsclient.NATSClient
+	accessChecker  port.ProjectAccessChecker
 	handlerTimeout time.Duration
 }
 
@@ -43,6 +44,14 @@ func WithQueryService(client *query.Client, nc *natsclient.NATSClient) PersonaHa
 	return func(h *personaHandler) {
 		h.queryClient = client
 		h.natsClient = nc
+	}
+}
+
+// WithProjectAccessChecker sets the check that decides which project slugs the
+// requesting user may see. Without one, no slug is returned.
+func WithProjectAccessChecker(checker port.ProjectAccessChecker) PersonaHandlerOption {
+	return func(h *personaHandler) {
+		h.accessChecker = checker
 	}
 }
 
@@ -179,6 +188,7 @@ collecting:
 					slog.WarnContext(ctx, "persona handler timed out — returning partial results as error",
 						"timeout", h.handlerTimeout,
 					)
+					h.redactUnreadableSlugs(ctx, req.Username, projects)
 					return timeoutResponse(projects)
 				}
 				break collecting
@@ -215,9 +225,12 @@ collecting:
 			slog.WarnContext(ctx, "persona handler timed out — returning partial results as error",
 				"timeout", h.handlerTimeout,
 			)
+			h.redactUnreadableSlugs(ctx, req.Username, projects)
 			return timeoutResponse(projects)
 		}
 	}
+
+	h.redactUnreadableSlugs(ctx, req.Username, projects)
 
 	resp := model.PersonaResponse{
 		Projects: projects,

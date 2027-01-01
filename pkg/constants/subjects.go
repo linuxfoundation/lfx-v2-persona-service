@@ -12,3 +12,8 @@ const (
 	// PersonaGetSubject is the subject for the persona get request.
 	PersonaGetSubject = "lfx.personas-api.get"
 )
+
+const (
+	// AccessCheckSubject is the fga-sync batch authorization check subject.
+	AccessCheckSubject = "lfx.access_check.request"
+)
