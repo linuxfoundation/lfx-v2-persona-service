@@ -130,9 +130,9 @@ One entry per unique `project_uid`. A project that matches via multiple sources 
 
 #### Project slug visibility
 
-Before replying, the service asks fga-sync (`lfx.access_check.request`) in one batch whether the request's user has `viewer` on each returned project, the same relation that decides who can read the project. An empty `username` is checked as the anonymous user, which matches public projects only.
+A project with an `executive_director`, `writer` or `auditor` detection keeps its slug: those roles already imply `viewer`. For every other project (detected only through `committee_member`, `board_member`, `mailing_list`, `meeting_attendance` or `cdp_roles`), the service asks fga-sync (`lfx.access_check.request`) in one batch whether the request's user has `viewer`, the same relation that decides who can read the project. An empty `username` is checked as the anonymous user, which matches public projects only.
 
-Where the answer is no, `project_slug` is `""`; `project_uid` and `detections` are unchanged. If the check fails or does not answer within 800ms, every `project_slug` is `""` and the response still succeeds.
+Where the answer is no, `project_slug` is `""`; `project_uid` and `detections` are unchanged. If the check fails or does not answer within 800ms, every checked `project_slug` is `""` and the response still succeeds.
 
 #### `detections[]`
 

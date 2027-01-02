@@ -145,3 +145,20 @@ func TestMergeProjects_dstHasDuplicateUID_noSrc(t *testing.T) {
 	assert.Len(t, result, 1)
 	assert.Len(t, result[0].Detections, 2)
 }
+
+func TestMergeProjects_emptySlugFilledFromLaterEntry(t *testing.T) {
+	empty := Project{ProjectUID: "p1", Detections: []Detection{{Source: SourceWriter}}}
+	named := Project{ProjectUID: "p1", ProjectSlug: "slug-1", Detections: []Detection{{Source: SourceMailingList}}}
+
+	for name, merged := range map[string][]Project{
+		"from src":   MergeProjects([]Project{empty}, []Project{named}),
+		"within dst": MergeProjects([]Project{empty, named}, nil),
+		"slug kept":  MergeProjects([]Project{named}, []Project{empty}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Len(t, merged, 1)
+			assert.Equal(t, "slug-1", merged[0].ProjectSlug)
+			assert.Len(t, merged[0].Detections, 2)
+		})
+	}
+}

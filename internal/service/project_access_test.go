@@ -150,3 +150,115 @@ func TestGetPersona_projectSlugAccess(t *testing.T) {
 		}
 	}
 }
+
+const roleUID = "proj-role" // also a committee membership, plus a settings role
+
+// roleServer serves a committee membership on confidentialUID and on roleUID,
+// and names alice in the given role on roleUID's settings.
+func roleServer(t *testing.T, role string) *query.Client {
+	t.Helper()
+
+	var members []query.Resource
+	for uid, slug := range map[string]string{confidentialUID: "secret-slug", roleUID: "role-slug"} {
+		data, err := json.Marshal(query.CommitteeMemberData{Username: "alice", ProjectUID: uid, ProjectSlug: slug})
+		require.NoError(t, err)
+		members = append(members, query.Resource{ID: "member-" + uid, Type: "committee_member", Data: data})
+	}
+
+	person := map[string]string{"username": "alice"}
+	settings := map[string]any{"uid": roleUID}
+	if role == model.SourceExecutiveDirector {
+		settings[role] = person
+	} else {
+		settings[role+"s"] = []any{person}
+	}
+	data, err := json.Marshal(settings)
+	require.NoError(t, err)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		found := query.ResourceResponse{}
+		switch r.URL.Query().Get("type") {
+		case "committee_member":
+			found.Resources = members
+		case "project_settings":
+			found.Resources = []query.Resource{{ID: roleUID, Type: "project_settings", Data: data}}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(found)
+	}))
+	t.Cleanup(srv.Close)
+
+	return query.NewClient(query.ClientConfig{BaseURL: srv.URL})
+}
+
+// recordingChecker fails every check and records what it was asked.
+type recordingChecker struct{ asked []string }
+
+func (c *recordingChecker) ViewableProjects(_ context.Context, _ string, uids []string) (map[string]bool, error) {
+	c.asked = append(c.asked, uids...)
+	return nil, errors.New("no responders")
+}
+
+func TestGetPersona_roleSlugSkipsAccessCheck(t *testing.T) {
+	for _, role := range []string{model.SourceExecutiveDirector, model.SourceWriter, model.SourceAuditor} {
+		t.Run(role, func(t *testing.T) {
+			checker := &recordingChecker{}
+			h := NewPersonaHandler(
+				WithQueryService(roleServer(t, role), nil),
+				WithProjectAccessChecker(checker),
+			)
+
+			// get_slug needs NATS, so a role source yields no slug here; the
+			// committee record on the same project supplies it through the merge.
+			body, err := h.GetPersona(context.Background(), &staticMessenger{
+				data: []byte(`{"username":"alice","email":"alice@example.com"}`),
+			})
+			require.NoError(t, err)
+
+			var resp model.PersonaResponse
+			require.NoError(t, json.Unmarshal(body, &resp))
+			got := map[string]string{}
+			for _, p := range resp.Projects {
+				got[p.ProjectUID] = p.ProjectSlug
+			}
+			assert.Equal(t, map[string]string{confidentialUID: "", roleUID: "role-slug"}, got)
+			assert.Equal(t, []string{confidentialUID}, checker.asked)
+		})
+	}
+}
+
+// hangingChecker answers only when its context ends, and records whether that
+// context was still live when the check started.
+type hangingChecker struct{ startErr error }
+
+func (c *hangingChecker) ViewableProjects(ctx context.Context, _ string, _ []string) (map[string]bool, error) {
+	c.startErr = ctx.Err()
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestGetPersona_hungAccessCheckIsBounded(t *testing.T) {
+	checker := &hangingChecker{}
+	h := NewPersonaHandler(
+		WithQueryService(membershipServer(t, true), nil),
+		WithProjectAccessChecker(checker),
+		WithHandlerTimeout(200*time.Millisecond),
+	)
+
+	start := time.Now()
+	body, err := h.GetPersona(context.Background(), &staticMessenger{
+		data: []byte(`{"username":"alice","email":"alice@example.com"}`),
+	})
+	require.NoError(t, err)
+
+	assert.Less(t, time.Since(start), 200*time.Millisecond+accessCheckTimeout+time.Second)
+	assert.NoError(t, checker.startErr, "the check must not inherit the expired handler deadline")
+
+	var resp model.PersonaResponse
+	require.NoError(t, json.Unmarshal(body, &resp))
+	require.Len(t, resp.Projects, 2)
+	for _, p := range resp.Projects {
+		assert.Empty(t, p.ProjectSlug)
+		assert.NotEmpty(t, p.Detections)
+	}
+}
