@@ -103,7 +103,7 @@ func MergeProjects(dst, src []Project) []Project {
 	normalised := make([]Project, 0, len(dst))
 	for _, p := range dst {
 		if i, ok := idx[p.ProjectUID]; ok {
-			normalised[i].Detections = append(normalised[i].Detections, p.Detections...)
+			mergeProject(&normalised[i], p)
 		} else {
 			idx[p.ProjectUID] = len(normalised)
 			normalised = append(normalised, p)
@@ -113,11 +113,20 @@ func MergeProjects(dst, src []Project) []Project {
 	// Merge src into the normalised dst.
 	for _, p := range src {
 		if i, ok := idx[p.ProjectUID]; ok {
-			normalised[i].Detections = append(normalised[i].Detections, p.Detections...)
+			mergeProject(&normalised[i], p)
 		} else {
 			idx[p.ProjectUID] = len(normalised)
 			normalised = append(normalised, p)
 		}
 	}
 	return normalised
+}
+
+// mergeProject folds src into dst. A source whose slug lookup failed must not
+// hide the slug another source holds, whichever is merged first.
+func mergeProject(dst *Project, src Project) {
+	if dst.ProjectSlug == "" {
+		dst.ProjectSlug = src.ProjectSlug
+	}
+	dst.Detections = append(dst.Detections, src.Detections...)
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/linuxfoundation/lfx-v2-persona-service/internal/config"
 	"github.com/linuxfoundation/lfx-v2-persona-service/internal/domain/port"
 	"github.com/linuxfoundation/lfx-v2-persona-service/internal/infrastructure/cdp"
+	"github.com/linuxfoundation/lfx-v2-persona-service/internal/infrastructure/fga"
 	"github.com/linuxfoundation/lfx-v2-persona-service/internal/infrastructure/nats"
 	"github.com/linuxfoundation/lfx-v2-persona-service/internal/infrastructure/query"
 	"github.com/linuxfoundation/lfx-v2-persona-service/internal/service"
@@ -97,6 +98,7 @@ func QueueSubscriptions(ctx context.Context) error {
 	// Build handler options based on config.
 	var handlerOpts []service.PersonaHandlerOption
 	handlerOpts = append(handlerOpts, service.WithHandlerTimeout(appConfig.HandlerTimeout))
+	handlerOpts = append(handlerOpts, service.WithProjectAccessChecker(fga.NewAccessChecker(natsClient)))
 
 	// Query Service client — either direct URL or via LFX API gateway.
 	queryClient, queryErr := newQueryClient(ctx)

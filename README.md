@@ -93,6 +93,8 @@ The service fans out to all enabled data sources in parallel. Upstream HTTP clie
 
 `projects` is always present. It is `[]` when no matches are found.
 
+`project_slug` is `""` when the requesting user cannot read the project (no `viewer` relation), and for every checked project if that check is unavailable. Projects detected as `executive_director`, `writer` or `auditor` always keep their slug without a check. The check uses the `lfx.access_check.request` NATS subject served by fga-sync. See `ARCHITECTURE.md` §"Project slug visibility".
+
 #### `detections[].source` values
 
 | Token | Meaning |
